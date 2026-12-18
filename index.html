@@ -705,7 +705,6 @@ async function cargarDesdeHoja(){
       const etiqueta = porc > 1 ? `${r["Tamaño"]} · ${porc} porc.` : (r["Tamaño"]||"");
       const precio = toNum(r["Precio (COP)"]);
       if (precio) prod.p.push([etiqueta, precio]);
-      if (/estrella/i.test(r["Notas"]||"")) prod.badge = "Producto estrella";
       if (!prod.foto && r["Foto"]) prod.foto = r["Foto"];
     }
     const nuevosP = [...porNombre.values()].filter(p=>p.p.length);
