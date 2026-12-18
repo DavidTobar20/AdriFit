@@ -561,7 +561,8 @@ const CATS = [
   {id:"postres", label:"Postres & cupcakes"},
 ];
 
-const PRODUCTS = [
+/* Respaldo: se muestra solo si no se puede leer la hoja de Google */
+let PRODUCTS = [
   {n:"Cheesecake de arándanos y fresas", c:"cheesecakes", img:"cheesecake-arandanos-fresas", p:[["Grande · 12 porc.",135000]]},
   {n:"Cheesecake de frutos rojos", c:"cheesecakes", img:"cheesecake-frutos-rojos", p:[["Grande · 12 porc.",125000],["Mediana · 6 porc.",80000]]},
   {n:"Torta tipo cheesecake de maracuyá", c:"cheesecakes", img:"maracuya", p:[["Grande · 12 porc.",130000],["Mediana · 6 porc.",80000]]},
@@ -588,7 +589,7 @@ const PRODUCTS = [
   {n:"Pudín de chía", c:"postres", img:"pudin-chia", p:[["1 pote de vidrio",20000]]},
 ];
 
-const ANCHETAS = [
+let ANCHETAS = [
   {n:"Ancheta Detalles", img:"ancheta-detalles", price:77000, d:"Sándwich de pollo, café con leche de almendras y postre de cacao en pote, con flores y tarjeta personalizada."},
   {n:"Ancheta Cielo", img:"ancheta-cielo", price:120000, d:"Torta personal de zanahoria, waffle de pandeyuca en forma de corazón, café orgánico y mini parfait."},
   {n:"Desayuno Corazón Saludable", img:"desayuno-corazon", price:130000, d:"Recipiente de porcelana en forma de corazón con frutas exóticas, pan de banano, té chai y planta suculenta."},
@@ -602,7 +603,7 @@ const ANCHETAS = [
 
 function thumb(img, name){
   return `<div class="thumb">
-    <img src="img/${img}.jpg" alt="${name}" loading="lazy" onerror="this.closest('.thumb').classList.add('noimg')">
+    <img src="${/^https?:/.test(img) ? img : `img/${img}.jpg`}" alt="${name}" loading="lazy" onerror="this.closest('.thumb').classList.add('noimg')">
     <span class="thumb-fallback">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3c2 3 1 6-1 8 4-1 6-5 4-8M5 21c0-5 4-9 9-9"/></svg>
       <b>${name}</b>
@@ -614,7 +615,7 @@ function productCard(p){
   const rows = p.p.map(([l,v])=>`<div class="price-row"><span>${l}</span><b>${fmt(v)}</b></div>`).join("");
   const msg = `¡Hola Adri Fit! Quiero pedir: *${p.n}*. ¿Me ayudas con la disponibilidad y la fecha de entrega?`;
   return `<article class="card" data-cat="${p.c}">
-    ${thumb(p.img, p.n)}
+    ${thumb(p.foto || p.img, p.n)}
     ${p.badge?`<span class="badge">${p.badge}</span>`:""}
     <div class="card-body">
       <h3>${p.n}</h3>
@@ -630,7 +631,7 @@ function productCard(p){
 function anchetaCard(a){
   const msg = `¡Hola Adri Fit! Me interesa la *${a.n}* (${fmt(a.price)}). ¿Me cuentas la disponibilidad y cómo personalizarla?`;
   return `<article class="a-card">
-    ${thumb(a.img, a.n)}
+    ${thumb(a.foto || a.img, a.n)}
     <div class="a-body">
       <div class="a-top"><h3>${a.n}</h3><span class="a-price">${fmt(a.price)}</span></div>
       <p>${a.d}</p>
@@ -644,8 +645,81 @@ function anchetaCard(a){
 
 const fEl = document.getElementById("filters");
 fEl.innerHTML = CATS.map((c,i)=>`<button class="filter${i===0?" active":""}" data-f="${c.id}">${c.label}</button>`).join("");
-document.getElementById("catGrid").innerHTML = PRODUCTS.map(productCard).join("");
-document.getElementById("anchGrid").innerHTML = ANCHETAS.map(anchetaCard).join("");
+function renderCatalog(){
+  document.getElementById("catGrid").innerHTML = PRODUCTS.map(productCard).join("");
+  document.getElementById("anchGrid").innerHTML = ANCHETAS.map(anchetaCard).join("");
+  const activo = fEl.querySelector(".filter.active");
+  if (activo) applyFilter(activo.dataset.f);
+}
+renderCatalog();
+
+/* =====================================================================
+   CATÁLOGO DESDE GOOGLE SHEETS
+   Los precios, productos y fotos se leen de la hoja "Catálogo Las Delicias
+   de Adri Fit" (pestañas Productos y Anchetas publicadas en la web como CSV).
+   Para cambiar un precio, cámbialo en la hoja: la página se actualiza sola
+   (Google puede tardar unos 5 minutos en publicar el cambio).
+   ===================================================================== */
+const SHEET_PUB_ID = "2PACX-1vS2-QrIws-WsVrbpQa7zu8E9vyeGe3EJmzZZzMUvUyovVSwmLG2FDhWSox6CaS3vVfm7Ddeix8jvfVO";   // <-- el código que empieza por 2PACX-
+const GID_PRODUCTOS = "1335148874";
+const GID_ANCHETAS  = "536641971";
+const csvUrl = (gid) => `https://docs.google.com/spreadsheets/d/e/${SHEET_PUB_ID}/pub?gid=${gid}&single=true&output=csv&t=${Date.now()}`;
+
+function parseCSV(text){
+  const rows=[]; let row=[], cur="", q=false;
+  for (let i=0;i<text.length;i++){
+    const ch=text[i];
+    if (q){ if (ch==='"'){ if (text[i+1]==='"'){ cur+='"'; i++; } else q=false; } else cur+=ch; }
+    else if (ch==='"') q=true;
+    else if (ch===','){ row.push(cur); cur=""; }
+    else if (ch==='\n'){ row.push(cur); rows.push(row); row=[]; cur=""; }
+    else if (ch!=='\r') cur+=ch;
+  }
+  if (cur!=="" || row.length){ row.push(cur); rows.push(row); }
+  const head = (rows.shift()||[]).map(h=>h.trim());
+  return rows.filter(r=>r.some(c=>c.trim()!=="")).map(r=>Object.fromEntries(head.map((h,i)=>[h,(r[i]||"").trim()])));
+}
+const toNum = (v) => Number(String(v||"").replace(/[^0-9]/g,"")) || 0;
+const disponible = (r) => !/^no$/i.test(r["Disponible"]||"");
+const CAT_IDS = {"tortas":"tortas","cheesecakes y tartas":"cheesecakes","panes y panqués":"panes","postres y cupcakes":"postres"};
+const slug = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/(^-|-$)/g,"");
+
+async function cargarDesdeHoja(){
+  if (!SHEET_PUB_ID || SHEET_PUB_ID.startsWith("PEGA_AQUI")) return;
+  try{
+    const [pr, an] = await Promise.all([fetch(csvUrl(GID_PRODUCTOS)), fetch(csvUrl(GID_ANCHETAS))]);
+    if (!pr.ok || !an.ok) throw new Error("No se pudo leer la hoja");
+    const filasP = parseCSV(await pr.text()).filter(disponible);
+    const filasA = parseCSV(await an.text()).filter(disponible);
+    if (!filasP.length) throw new Error("Hoja de productos vacía");
+
+    const porNombre = new Map();
+    for (const r of filasP){
+      const nombre = r["Producto"]; if (!nombre) continue;
+      const catTxt = (r["Categoría"]||"Otros").trim();
+      const c = CAT_IDS[catTxt.toLowerCase()] || slug(catTxt);
+      if (!CATS.some(x=>x.id===c)) CATS.push({id:c, label:catTxt});
+      if (!porNombre.has(nombre)) porNombre.set(nombre, {n:nombre, c, foto:r["Foto"]||"", p:[], badge:""});
+      const prod = porNombre.get(nombre);
+      const porc = toNum(r["Porciones"]);
+      const etiqueta = porc > 1 ? `${r["Tamaño"]} · ${porc} porc.` : (r["Tamaño"]||"");
+      const precio = toNum(r["Precio (COP)"]);
+      if (precio) prod.p.push([etiqueta, precio]);
+      if (/estrella/i.test(r["Notas"]||"")) prod.badge = "Producto estrella";
+      if (!prod.foto && r["Foto"]) prod.foto = r["Foto"];
+    }
+    const nuevosP = [...porNombre.values()].filter(p=>p.p.length);
+    const nuevosA = filasA.filter(r=>r["Nombre"] && toNum(r["Precio (COP)"])).map(r=>({n:r["Nombre"], price:toNum(r["Precio (COP)"]), d:r["Contenido"]||"", foto:r["Foto"]||""}));
+
+    PRODUCTS = nuevosP;
+    if (nuevosA.length) ANCHETAS = nuevosA;
+    fEl.innerHTML = CATS.map((c,i)=>`<button class="filter${i===0?" active":""}" data-f="${c.id}">${c.label}</button>`).join("");
+    renderCatalog();
+  }catch(err){
+    console.warn("Se muestra el catálogo de respaldo:", err);
+  }
+}
+cargarDesdeHoja();
 
 function applyFilter(f){
   fEl.querySelectorAll(".filter").forEach(x=>x.classList.toggle("active", x.dataset.f===f));
