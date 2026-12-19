@@ -145,6 +145,10 @@ button.price-row.sel{background:rgba(143,193,82,.22)}
 button.price-row.sel span:first-child{color:var(--bosque); font-weight:600}
 .prices-hint{font-size:.74rem; color:var(--tinta-suave); margin-top:2px}
 .card .order{margin-top:auto}
+.card-cargando{pointer-events:none}
+.card-cargando .thumb,.card-cargando h3,.card-cargando .price-row span{background:linear-gradient(90deg,rgba(143,193,82,.10),rgba(143,193,82,.22),rgba(143,193,82,.10)); background-size:200% 100%; animation:cargando 1.2s ease-in-out infinite; border-radius:8px}
+.card-cargando h3{width:70%} .card-cargando .price-row span{display:block; width:100%}
+@keyframes cargando{0%{background-position:100% 0}100%{background-position:-100% 0}}
 .order{display:inline-flex; align-items:center; justify-content:center; gap:8px; width:100%; background:rgba(143,193,82,.14); color:var(--bosque); border:1px solid var(--linea); border-radius:12px; padding:11px; font-weight:600; font-size:.9rem; text-decoration:none; transition:.2s}
 .order svg{width:16px;height:16px}
 .order:hover{background:var(--bosque); color:#fff; border-color:var(--bosque)}
@@ -664,7 +668,13 @@ function renderCatalog(){
   const activo = fEl.querySelector(".filter.active");
   if (activo) applyFilter(activo.dataset.f);
 }
-renderCatalog();
+/* Mientras llega la hoja se muestran tarjetas "cargando" (no el catálogo de respaldo,
+   para que no aparezcan un segundo productos que ya se quitaron de la hoja). */
+(function mostrarCargando(){
+  const ph = `<article class="card card-cargando"><div class="thumb"></div><div class="card-body"><h3>&nbsp;</h3><div class="prices"><div class="price-row"><span>&nbsp;</span></div></div></div></article>`;
+  document.getElementById("catGrid").innerHTML = ph.repeat(6);
+  document.getElementById("anchGrid").innerHTML = "";
+})();
 
 /* =====================================================================
    CATÁLOGO DESDE GOOGLE SHEETS
@@ -698,9 +708,10 @@ const CAT_IDS = {"tortas":"tortas","cheesecakes y tartas":"cheesecakes","panes y
 const slug = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/(^-|-$)/g,"");
 
 async function cargarDesdeHoja(){
-  if (!SHEET_PUB_ID || SHEET_PUB_ID.startsWith("PEGA_AQUI")) return;
+  if (!SHEET_PUB_ID || SHEET_PUB_ID.startsWith("PEGA_AQUI")) { renderCatalog(); return; }
   try{
-    const [pr, an] = await Promise.all([fetch(csvUrl(GID_PRODUCTOS)), fetch(csvUrl(GID_ANCHETAS))]);
+    const ctl = new AbortController(); setTimeout(()=>ctl.abort(), 8000);
+    const [pr, an] = await Promise.all([fetch(csvUrl(GID_PRODUCTOS),{signal:ctl.signal}), fetch(csvUrl(GID_ANCHETAS),{signal:ctl.signal})]);
     if (!pr.ok || !an.ok) throw new Error("No se pudo leer la hoja");
     const filasP = parseCSV(await pr.text()).filter(disponible);
     const filasA = parseCSV(await an.text()).filter(disponible);
@@ -730,6 +741,7 @@ async function cargarDesdeHoja(){
     renderCatalog();
   }catch(err){
     console.warn("Se muestra el catálogo de respaldo:", err);
+    renderCatalog();
   }
 }
 cargarDesdeHoja();
