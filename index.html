@@ -139,6 +139,11 @@ section{padding:74px 0}
 .price-row{display:flex; justify-content:space-between; gap:10px; font-size:.9rem; border-bottom:1px dotted var(--linea); padding:3px 0}
 .price-row span:first-child{color:var(--tinta-suave)}
 .price-row b{color:var(--bosque); font-weight:700; white-space:nowrap}
+button.price-row{width:100%; background:none; border:0; border-bottom:1px dotted var(--linea); font:inherit; text-align:left; cursor:pointer; border-radius:8px; padding:5px 8px; margin:0 -8px; width:calc(100% + 16px); transition:background .2s}
+button.price-row:hover{background:rgba(143,193,82,.12)}
+button.price-row.sel{background:rgba(143,193,82,.22)}
+button.price-row.sel span:first-child{color:var(--bosque); font-weight:600}
+.prices-hint{font-size:.74rem; color:var(--tinta-suave); margin-top:2px}
 .card .order{margin-top:auto}
 .order{display:inline-flex; align-items:center; justify-content:center; gap:8px; width:100%; background:rgba(143,193,82,.14); color:var(--bosque); border:1px solid var(--linea); border-radius:12px; padding:11px; font-weight:600; font-size:.9rem; text-decoration:none; transition:.2s}
 .order svg{width:16px;height:16px}
@@ -603,7 +608,7 @@ let ANCHETAS = [
 
 function thumb(img, name){
   return `<div class="thumb">
-    <img src="${/^https?:/.test(img) ? img : `img/${img}.jpg`}" alt="${name}" loading="lazy" onerror="this.closest('.thumb').classList.add('noimg')">
+    <img src="${!img ? "" : /^https?:/.test(img) ? img : `img/${img}.jpg`}" alt="${name}" loading="lazy" onerror="this.closest('.thumb').classList.add('noimg')">
     <span class="thumb-fallback">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3c2 3 1 6-1 8 4-1 6-5 4-8M5 21c0-5 4-9 9-9"/></svg>
       <b>${name}</b>
@@ -611,15 +616,23 @@ function thumb(img, name){
   </div>`;
 }
 
+function msgPedido(nombre, tam){
+  return `¡Hola Adri Fit! Quiero pedir: *${nombre}${tam ? " – " + tam : ""}*. ¿Me ayudas con la disponibilidad y la fecha de entrega?`;
+}
+
 function productCard(p){
-  const rows = p.p.map(([l,v])=>`<div class="price-row"><span>${l}</span><b>${fmt(v)}</b></div>`).join("");
-  const msg = `¡Hola Adri Fit! Quiero pedir: *${p.n}*. ¿Me ayudas con la disponibilidad y la fecha de entrega?`;
-  return `<article class="card" data-cat="${p.c}">
+  const varios = p.p.length > 1;
+  const rows = p.p.map(([l,v,f],i)=> varios
+    ? `<button type="button" class="price-row${i===0?" sel":""}" data-size="${l}" data-foto="${f||""}"><span>${l}</span><b>${fmt(v)}</b></button>`
+    : `<div class="price-row"><span>${l}</span><b>${fmt(v)}</b></div>`).join("");
+  const msg = varios ? msgPedido(p.n, p.p[0][0]) : msgPedido(p.n);
+  return `<article class="card" data-cat="${p.c}" data-nombre="${p.n}" data-foto="${p.foto || ""}">
     ${thumb(p.foto || p.img, p.n)}
     ${p.badge?`<span class="badge">${p.badge}</span>`:""}
     <div class="card-body">
       <h3>${p.n}</h3>
       <div class="prices">${rows}</div>
+      ${varios && p.p.some(x=>x[2]) ? `<div class="prices-hint">Toca un tamaño para ver su foto</div>` : ""}
       <a class="order" href="${waLink(msg)}" target="_blank" rel="noopener">
         <svg viewBox="0 0 32 32" fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M16 0C7.2 0 0 7.2 0 16c0 2.8.7 5.5 2.1 7.9L0 32l8.3-2.2c2.3 1.3 4.9 1.9 7.7 1.9 8.8 0 16-7.2 16-16S24.8 0 16 0zm0 29.3c-2.5 0-4.9-.7-7-1.9l-.5-.3-5 1.3 1.3-4.9-.3-.5C3.4 21 2.7 18.5 2.7 16 2.7 8.7 8.7 2.7 16 2.7S29.3 8.7 29.3 16 23.3 29.3 16 29.3zm7.3-9.9c-.4-.2-2.4-1.2-2.7-1.3-.4-.1-.6-.2-.9.2-.3.4-1 1.3-1.3 1.6-.2.3-.5.3-.9.1-.4-.2-1.7-.6-3.2-2-1.2-1.1-2-2.4-2.2-2.8-.2-.4 0-.6.2-.8l.6-.7c.2-.2.3-.4.4-.7.1-.3.1-.5 0-.7-.1-.2-.9-2.2-1.3-3-.3-.7-.7-.7-.9-.7h-.8c-.3 0-.7.1-1.1.5-.4.4-1.4 1.4-1.4 3.4s1.5 3.9 1.7 4.2c.2.3 2.9 4.5 7.1 6.3 1 .4 1.8.7 2.4.9 1 .3 1.9.3 2.6.2.8-.1 2.4-1 2.8-1.9.3-.9.3-1.7.2-1.9-.1-.2-.3-.3-.7-.5z"/></svg>
         Pedir por WhatsApp
@@ -704,7 +717,8 @@ async function cargarDesdeHoja(){
       const porc = toNum(r["Porciones"]);
       const etiqueta = porc > 1 ? `${r["Tamaño"]} · ${porc} porc.` : (r["Tamaño"]||"");
       const precio = toNum(r["Precio (COP)"]);
-      if (precio) prod.p.push([etiqueta, precio]);
+      if (precio) prod.p.push([etiqueta, precio, r["Foto"]||""]);
+      if (/estrella/i.test(r["Notas"]||"")) prod.badge = "Producto estrella";
       if (!prod.foto && r["Foto"]) prod.foto = r["Foto"];
     }
     const nuevosP = [...porNombre.values()].filter(p=>p.p.length);
@@ -727,6 +741,23 @@ function applyFilter(f){
   });
 }
 fEl.addEventListener("click", e=>{ const b=e.target.closest(".filter"); if(b) applyFilter(b.dataset.f); });
+
+/* Tocar un tamaño: cambia la foto de la tarjeta y el mensaje de WhatsApp */
+document.getElementById("catGrid").addEventListener("click", e=>{
+  const b = e.target.closest("button.price-row"); if (!b) return;
+  const card = b.closest(".card");
+  card.querySelectorAll("button.price-row").forEach(x=>x.classList.toggle("sel", x===b));
+  const img = card.querySelector(".thumb img");
+  const base = card.dataset.foto ? (/^https?:/.test(card.dataset.foto) ? card.dataset.foto : `img/${card.dataset.foto}.jpg`) : img.getAttribute("src");
+  if (!card.dataset.base) card.dataset.base = base;
+  const nueva = b.dataset.foto || card.dataset.base;
+  if (img.getAttribute("src") !== nueva){
+    img.onerror = () => { img.onerror = null; img.src = card.dataset.base; };
+    card.querySelector(".thumb").classList.remove("noimg");
+    img.src = nueva;
+  }
+  card.querySelector("a.order").href = waLink(msgPedido(card.dataset.nombre, b.dataset.size));
+});
 
 function filterTo(cat){ applyFilter(cat); document.getElementById("catalogo").scrollIntoView({behavior:"smooth"}); }
 window.filterTo = filterTo;
